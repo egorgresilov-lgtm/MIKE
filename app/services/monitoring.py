@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
+from urllib.parse import urljoin
 
 import httpx
 from sqlalchemy import select
@@ -8,8 +9,38 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Monitor, CheckHistory, Alert, AlertStatus
+from app.services.url_security import UnsafeMonitorURLError, validate_public_http_url
 
 logger = logging.getLogger(__name__)
+
+
+async def _request_monitor_status(client: httpx.AsyncClient, method: str, url: str) -> int:
+    current_method = method.upper()
+    current_url = url
+
+    for redirect_count in range(11):
+        await asyncio.to_thread(validate_public_http_url, current_url)
+        request = client.build_request(current_method, current_url)
+        response = await client.send(request, stream=True, follow_redirects=False)
+        location = response.headers.get("location")
+
+        if response.status_code not in {301, 302, 303, 307, 308} or not location:
+            status_code = response.status_code
+            await response.aclose()
+            return status_code
+
+        if redirect_count == 10:
+            await response.aclose()
+            raise UnsafeMonitorURLError("Monitor exceeded the redirect limit")
+
+        current_url = urljoin(str(response.url), location)
+        await response.aclose()
+        if response.status_code == 303 or (
+            response.status_code in {301, 302} and current_method not in {"GET", "HEAD"}
+        ):
+            current_method = "GET"
+
+    raise UnsafeMonitorURLError("Monitor exceeded the redirect limit")
 
 
 async def check_monitor(db: Session, monitor: Monitor) -> dict:
@@ -24,29 +55,28 @@ async def check_monitor(db: Session, monitor: Monitor) -> dict:
     try:
         async with httpx.AsyncClient(
             timeout=settings.request_timeout_seconds,
-            follow_redirects=True,
-            max_redirects=10,
+            trust_env=False,
         ) as client:
             start = asyncio.get_event_loop().time()
-            response = await client.request(
-                method=monitor.method.upper(),
-                url=monitor.url,
-            )
+            status_code = await _request_monitor_status(client, monitor.method, monitor.url)
             elapsed_ms = (asyncio.get_event_loop().time() - start) * 1000
 
-            result["status_code"] = response.status_code
+            result["status_code"] = status_code
             result["response_time_ms"] = round(elapsed_ms, 2)
-            result["is_up"] = 200 <= response.status_code < 400
+            result["is_up"] = 200 <= status_code < 400
 
+    except UnsafeMonitorURLError as exc:
+        result["error_message"] = str(exc)
+        logger.warning("Monitor '%s' blocked by URL policy", monitor.name)
     except httpx.TimeoutException:
         result["error_message"] = "Request timed out"
-        logger.warning("Monitor '%s' (%s): timeout", monitor.name, monitor.url)
+        logger.warning("Monitor '%s': timeout", monitor.name)
     except httpx.RequestError as exc:
-        result["error_message"] = str(exc)
-        logger.warning("Monitor '%s' (%s): %s", monitor.name, monitor.url, exc)
+        result["error_message"] = "Request failed"
+        logger.warning("Monitor '%s': request failed (%s)", monitor.name, type(exc).__name__)
     except Exception as exc:
-        result["error_message"] = str(exc)
-        logger.error("Monitor '%s' (%s): unexpected error: %s", monitor.name, monitor.url, exc)
+        result["error_message"] = "Internal check error"
+        logger.error("Monitor '%s': unexpected error (%s)", monitor.name, type(exc).__name__)
 
     # Save check history
     check = CheckHistory(

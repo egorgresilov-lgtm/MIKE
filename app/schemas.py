@@ -1,27 +1,41 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, Field, field_validator
+
+from app.services.url_security import validate_public_http_url
 
 
 # --- Monitor Schemas ---
 
 class MonitorCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=255)
     url: str
     method: str = "GET"
     expected_status: int = 200
     check_interval_seconds: int = 60
     is_enabled: bool = True
 
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        return validate_public_http_url(value)
+
 
 class MonitorUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     url: Optional[str] = None
     method: Optional[str] = None
     expected_status: Optional[int] = None
     check_interval_seconds: Optional[int] = None
     is_enabled: Optional[bool] = None
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            return validate_public_http_url(value)
+        return value
 
 
 class MonitorResponse(BaseModel):

@@ -1,10 +1,14 @@
+import re
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from hmac import compare_digest
 from typing import Optional
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+from passlib.context import CryptContext
+from passlib.exc import UnknownHashError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -13,16 +17,40 @@ from app.models import User
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
+LEGACY_SHA256_HASH = re.compile(r"^[0-9a-f]{64}$")
+password_context = CryptContext(
+    schemes=["pbkdf2_sha256"],
+    pbkdf2_sha256__rounds=600_000,
+    deprecated="auto",
+)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return sha256(plain_password.encode()).hexdigest() == hashed_password
+    if len(plain_password) > 1024:
+        return False
+    if LEGACY_SHA256_HASH.fullmatch(hashed_password):
+        return compare_digest(sha256(plain_password.encode()).hexdigest(), hashed_password)
+    try:
+        return password_context.verify(plain_password, hashed_password)
+    except (UnknownHashError, TypeError, ValueError):
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    return sha256(password.encode()).hexdigest()
+    if not password or len(password) > 1024:
+        raise ValueError("Password length must be between 1 and 1024 characters")
+    return password_context.hash(password)
+
+
+def needs_password_rehash(hashed_password: str) -> bool:
+    if LEGACY_SHA256_HASH.fullmatch(hashed_password):
+        return True
+    try:
+        return password_context.needs_update(hashed_password)
+    except (UnknownHashError, TypeError, ValueError):
+        return True
 
 
 def create_access_token(data: dict) -> str:

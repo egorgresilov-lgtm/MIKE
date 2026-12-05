@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -11,6 +11,7 @@ from app.services.auth import (
     get_password_hash,
     create_access_token,
     get_current_user,
+    needs_password_rehash,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class ChangePasswordRequest(BaseModel):
     old_password: str
-    new_password: str
+    new_password: str = Field(min_length=12, max_length=1024)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -29,6 +30,9 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
         )
+    if needs_password_rehash(user.hashed_password):
+        user.hashed_password = get_password_hash(form_data.password)
+        db.commit()
     token = create_access_token({"sub": user.username})
     return TokenResponse(access_token=token, username=user.username)
 

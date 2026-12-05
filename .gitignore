@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+.secret_key
 
 venv/
 .venv/

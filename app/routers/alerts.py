@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
 
@@ -43,5 +43,5 @@ def get_alert(alert_id: int, current_user: User = Depends(get_current_user), db:
     """Get a specific alert."""
     alert = db.get(Alert, alert_id)
     if not alert:
-        raise Exception("Alert not found")
+        raise HTTPException(status_code=404, detail="Alert not found")
     return alert
