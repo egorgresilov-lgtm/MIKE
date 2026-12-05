@@ -1,0 +1,100 @@
+.section-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+
+.monitors-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.monitor-status-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  transition: background 0.2s;
+}
+
+.monitor-status-item:hover {
+  background: var(--bg-hover);
+}
+
+.monitor-status-item.disabled {
+  opacity: 0.6;
+}
+
+.monitor-status-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.monitor-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.monitor-url {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recent-check-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.check-time {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  min-width: 50px;
+}
+
+.check-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.status-dot.up {
+  background: var(--success);
+  box-shadow: 0 0 6px var(--success);
+}
+
+.status-dot.down {
+  background: var(--danger);
+  box-shadow: 0 0 6px var(--danger);
+}
+
+.check-response {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
